@@ -1,68 +1,125 @@
-#Завдання 1: Аналізатор лог-файлів
-#Напишіть функцію analyze_log_file(log_file_path), яка приймає шлях до файлу журналу http-сервера (текстового файлу). Функція повинна:
-#Прочитати кожний рядок файлу. Типовий лог-файл “apache_logs.txt” додається
-#Визначити кількість входжень унікальний кодів відповідей http-сервера (наприклад, 200, 404, 500 і т.д.).
-#Зберегти результати у словнику, де ключем є код відповіді, а значенням - кількість його входжень.
-#Обробити можливі винятки, такі як відсутність файлу (FileNotFoundError) або помилки читання файлу (IOError), виводячи інформативне повідомлення про помилку.
-#Повернути отриманий словник з результатами аналізу.
+#Завдання
+#За допомогою Python створіть БД sqlite3 та таблицю в якій зберігаються облікові записи користувачів. Таблиця повинна мати як мінімум наступні стовпці:
+#login - ім'я користувача
+#password -  зашифрованний пароль у вигляді хешу
+#full_name - повне ПІБ користувача.
+#Розробіть програму на python, яка містить у собі наступні функції:
+#Додавання нових користувачів
+#Оновлення паролю користувачів
+#Перевірки автентифікації, тобто введеного паролю користувача. пароль користувач вводить з консолі, зчитування за допомогою методу input()
+#Завантажити виконане завдання та файл БД на персональний github
 
-def analyze_log_file(log_file_path):
-    status_counts = {}
+import sqlite3
+import hashlib
+
+# Назва файлу бази даних
+DB_NAME = "users_db.sqlite"
+
+
+def hash_password(password):
+    """Допоміжна функція для хешування паролю за допомогою SHA-256"""
+    return hashlib.sha256(password.encode('utf-8')).hexdigest()
+
+
+def init_db():
+    """Створення бази даних та таблиці, якщо вона не існує"""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    # Створюємо таблицю. login є первинним ключем (PRIMARY KEY), щоб уникнути дублікатів.
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            login TEXT PRIMARY KEY,
+            password TEXT NOT NULL,
+            full_name TEXT NOT NULL
+        )
+    ''')
+    conn.commit()
+    conn.close()
+
+
+def add_user(login, password, full_name):
+    """1. Додавання нового користувача"""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    hashed_password = hash_password(password)
 
     try:
-        with open(log_file_path, 'r', encoding='utf-8') as file:
-            for line in file:
-
-                parts = line.split('"')
-
-                if len(parts) >= 3:
-                    # Беремо частину рядка після запиту (наприклад, " 200 1024")
-                    status_info = parts[-1].strip().split()
-
-                    if status_info:
-                        status_code = status_info[0]
-
-                        if status_code.isdigit() and len(status_code) == 3:
-                            status_counts[status_code] = status_counts.get(status_code, 0) + 1
-
-    except FileNotFoundError:
-        print(f"Помилка: Файл за шляхом '{log_file_path}' не знайдено. Перевірте правильність імені та шляху.")
-    except IOError as e:
-        print(f"Помилка вводу/виводу при спробі прочитати файл '{log_file_path}': {e}")
-
-    return status_counts
+        cursor.execute('''
+            INSERT INTO users (login, password, full_name)
+            VALUES (?, ?, ?)
+        ''', (login, hashed_password, full_name))
+        conn.commit()
+        print(f"Користувача '{login}' успішно додано.")
+    except sqlite3.IntegrityError:
+        print(f"Помилка: Користувач з логіном '{login}' вже існує у базі.")
+    finally:
+        conn.close()
 
 
-#Завдання 2: Генератор хешів файлів
-#Створіть функцію generate_file_hashes(*file_paths), яка приймає список шляхів до файлів. Для кожного файлу у списку функція повинна:
-#Відкрити файл у бінарному режимі для читання.
-#Обчислити хеш SHA-256 вмісту файлу.
-#Зберегти результати у словнику, де ключем є шлях до файлу, а значенням - його SHA-256 хеш (у шістнадцятковому форматі).
-#Обробити можливі винятки, такі як відсутність файлу (FileNotFoundError) або помилки читання файлу (IOError), виводячи відповідне повідомлення.
-#3Повернути словник з хешами файлів.
-#ля обчислення хешів скористайтеся бібліотекою hashlib.
+def update_password(login, new_password):
+    """2. Оновлення паролю користувача"""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    hashed_password = hash_password(new_password)
+
+    cursor.execute('''
+        UPDATE users
+        SET password = ?
+        WHERE login = ?
+    ''', (hashed_password, login))
+
+    if cursor.rowcount > 0:
+        print(f"Пароль для користувача '{login}' успішно оновлено.")
+        conn.commit()
+    else:
+        print(f"Помилка: Користувача '{login}' не знайдено.")
+
+    conn.close()
 
 
-import hashlib
-def generate_file_hashes(*file_paths):
-    file_hashes = {}
+def authenticate(login):
+    """3. Перевірка автентифікації користувача (пароль вводиться з консолі)"""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
 
-    for file_path in file_paths:
-        try:
-            # Відчиняю файл у бінарному режимі
-            with open(file_path, 'rb') as file:
+    # Шукаємо користувача за логіном
+    cursor.execute('SELECT password, full_name FROM users WHERE login = ?', (login,))
+    result = cursor.fetchone()
 
-                content = file.read()
-                # Обчисляю SHA-256 та отримуємо рядок у шістнадцятковому форматі
-                hash_hex = hashlib.sha256(content).hexdigest()
-                # Зберігаю результат у словник
-                file_hashes[file_path] = hash_hex
+    if result is None:
+        print(f"Користувача з логіном '{login}' не знайдено.")
+        conn.close()
+        return False
 
-        except FileNotFoundError:
-            print(f"Помилка: Файл за шляхом '{file_path}' не знайдено.")
-        except IOError as e:
-            print(f"Помилка вводу/виводу при спробі прочитати файл '{file_path}': {e}")
+    stored_password_hash, full_name = result
+    conn.close()
 
-    return file_hashes
+    # Запитуємо пароль з консолі
+    entered_password = input(f"Введіть пароль для користувача {login}: ")
+    entered_password_hash = hash_password(entered_password)
+
+    # Перевіряємо збіг хешів
+    if entered_password_hash == stored_password_hash:
+        print(f"Автентифікація успішна! Вітаємо, {full_name}.")
+        return True
+    else:
+        print("Помилка автентифікації: Невірний пароль.")
+        return False
 
 
+#  Блок для перевірки роботи програми 
+if __name__ == "__main__":
+    # Ініціалізуємо БД
+    init_db()
+
+    print("--- 1. Додавання користувачів ---")
+    add_user("admin", "super_secret123", "Адміністратор Системи")
+    add_user("nikol-afk", "my_password_2026", "Рустамова Вікторія Романівна")
+
+    print("\n--- 2. Оновлення паролю ---")
+    update_password("admin", "new_secret_456")
+
+    print("\n--- 3. Автентифікація ---")
+    # Програма зупиниться і чекатиме вашого вводу в консолі PyCharm
+    authenticate("nikol-afk")
