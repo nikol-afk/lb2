@@ -64,7 +64,7 @@ class AccessControl:
         print(f"Користувача {user.username} успішно додано.")
         return True
 
-    # Аутентифікація користувача
+
     def authenticate_user(self, username, password):
         user = self.users.get(username)
 
@@ -87,8 +87,6 @@ class AccessControl:
         print("Неправильний пароль.")
         return None
 
-
-# Демонстрація роботи програми
 if __name__ == "__main__":
 
     access_control = AccessControl()
@@ -141,5 +139,5 @@ if __name__ == "__main__":
     # Перевірка неправильного пароля
     access_control.authenticate_user("admin", "wrong_password")
 
-    # Перевірка неіснуючого користувача
+
     access_control.authenticate_user("unknown", "12345")
